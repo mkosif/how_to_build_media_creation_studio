@@ -1,46 +1,28 @@
 ############################
-# HarmonyOS / ArkTS project
+# HarmonyOS / ArkTS & JS (Lite) Project
 ############################
 
-# Dependencies
+# Node modules & OH modules
 node_modules/
 **/node_modules/
 oh_modules/
 **/oh_modules/
 
-# Local machine / IDE files
+# Local & IDE specific
 local.properties
 **/local.properties
 .idea/
 **/.idea/**
-.vscode/
 
-# Build outputs and caches
+# Build & tool caches
 build/
 **/build/
 .hvigor/
 **/.hvigor/**
 .cxx/
 **/.cxx/**
-.test/
-**/.test/**
-.appanalyzer/
-**/.appanalyzer/**
-.preview/
-**/.preview/**
-preview/
-**/preview/**
 
-# Generated package state
-oh-package-lock.json5
-**/oh-package-lock.json5
-
-# Local tooling configs that should not ship with codelabs
-code-linter.json5
-**/code-linter.json5
-shell/config/code-linter.json5
-
-# Native / analyzer tooling
+# Clang tools
 .clangd
 **/.clangd
 .clang-format
@@ -48,14 +30,79 @@ shell/config/code-linter.json5
 .clang-tidy
 **/.clang-tidy
 
-# Logs and temporary files
-*.log
-logs/
-*.tmp
+# Test & analyzer & preview
+.test
+**/.test/**
+.appanalyzer
+**/.appanalyzer/**
+.preview
+**/.preview/**
+preview/
+**/preview/**
 
-# OS / editor noise
-*.iml
+# Lock / config files treated as forbidden by scanner
+oh-package-lock.json5
+**/oh-package-lock.json5
+shell/config/code-linter.json5
+**/code-linter.json5
+
+############################
+# Python helper scripts
+############################
+*.py
+__pycache__/
+*.pyc
+
+############################
+# DevEco / Gradle / native
+############################
+.gradle/
+.externalNativeBuild/
+
+############################
+# Editor & system junk
+############################
+.vscode/
 *.swp
 *.swo
 .DS_Store
 Thumbs.db
+
+############################
+# Logs & temp files
+############################
+*.log
+logs/
+*.tmp
+
+############################
+# Output / dist
+############################
+coverage/
+dist/
+out/
+
+############################
+# extra metadata
+############################
+*.iml
+
+/detail/
+/shell/
+
+*.xls
+*.xlsx
+*.xlsm
+*.xltx
+*.xltm
+
+/.appanalyzer
+/.cache
+/material
+*.csr
+*.p12
+*.cer
+*.p7b
+
+rule_config.csv
+**/rule_config.csv

@@ -1,23 +1,27 @@
 @Entry
 @Component
 struct Index {
-  @State message: string = 'Hello World';
+  private readonly message: string = 'Media Creation Studio';
+  private readonly subtitle: string = 'Hello World';
 
   build() {
-    RelativeContainer() {
+    Column({ space: 8 }) {
       Text(this.message)
-        .id('HelloWorld')
-        .fontSize($r('app.float.page_text_font_size'))
+        .fontSize(22)
         .fontWeight(FontWeight.Bold)
-        .alignRules({
-          center: { anchor: '__container__', align: VerticalAlign.Center },
-          middle: { anchor: '__container__', align: HorizontalAlign.Center }
-        })
-        .onClick(() => {
-          this.message = 'Welcome';
-        })
+        .fontColor('#F5F7FA')
+        .textAlign(TextAlign.Center)
+
+      Text(this.subtitle)
+        .fontSize(14)
+        .fontColor('#AAB3BE')
+        .textAlign(TextAlign.Center)
     }
-    .height('100%')
+    .justifyContent(FlexAlign.Center)
+    .alignItems(HorizontalAlign.Center)
     .width('100%')
+    .height('100%')
+    .padding(24)
+    .backgroundColor('#101418')
   }
 }
