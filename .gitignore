@@ -1,0 +1,61 @@
+############################
+# HarmonyOS / ArkTS project
+############################
+
+# Dependencies
+node_modules/
+**/node_modules/
+oh_modules/
+**/oh_modules/
+
+# Local machine / IDE files
+local.properties
+**/local.properties
+.idea/
+**/.idea/**
+.vscode/
+
+# Build outputs and caches
+build/
+**/build/
+.hvigor/
+**/.hvigor/**
+.cxx/
+**/.cxx/**
+.test/
+**/.test/**
+.appanalyzer/
+**/.appanalyzer/**
+.preview/
+**/.preview/**
+preview/
+**/preview/**
+
+# Generated package state
+oh-package-lock.json5
+**/oh-package-lock.json5
+
+# Local tooling configs that should not ship with codelabs
+code-linter.json5
+**/code-linter.json5
+shell/config/code-linter.json5
+
+# Native / analyzer tooling
+.clangd
+**/.clangd
+.clang-format
+**/.clang-format
+.clang-tidy
+**/.clang-tidy
+
+# Logs and temporary files
+*.log
+logs/
+*.tmp
+
+# OS / editor noise
+*.iml
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
