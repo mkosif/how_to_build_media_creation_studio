@@ -5,7 +5,6 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import { SAMPLE_MIME_TYPE, SAMPLE_RAWFILE } from '../constants/MediaConfig';
 
 const STREAM_KEY: string = 'http://memory.local/sample.mp4';
-const READAHEAD_BYTES: number = 64 * 1024;
 
 export interface StreamEvents {
   onStatus: (status: string, message?: string) => void;
@@ -23,9 +22,12 @@ export class StreamSourceService {
   private deliveredBytes: number = 0;
   private nextUuid: number = 1;
   private events: StreamEvents | null = null;
+  private playerState: string = 'idle';
+  private savedContext: common.UIAbilityContext | null = null;
 
   async load(context: common.UIAbilityContext, events: StreamEvents): Promise<boolean> {
     this.events = events;
+    this.savedContext = context;
     try {
       await this.loadBuffer(context);
       const player: media.AVPlayer = await media.createAVPlayer();
@@ -44,6 +46,12 @@ export class StreamSourceService {
   }
 
   async play(): Promise<void> {
+    if (this.playerState === 'completed') {
+      const ok = await this.reloadForReplay();
+      if (!ok) {
+        return;
+      }
+    }
     const player = this.player;
     if (player === null) {
       return;
@@ -59,6 +67,56 @@ export class StreamSourceService {
         this.events.onStatus('failed', `play: ${e.code} ${e.message}`);
       }
     }
+  }
+
+  private async reloadForReplay(): Promise<boolean> {
+    const ctx = this.savedContext;
+    const evs = this.events;
+    if (ctx === null || evs === null) {
+      return false;
+    }
+    await this.releaseInternal();
+    const loaded = await this.load(ctx, evs);
+    if (!loaded) {
+      return false;
+    }
+    return await this.waitForPrepared();
+  }
+
+  private async releaseInternal(): Promise<void> {
+    this.requests.clear();
+    this.deliveredBytes = 0;
+    const player = this.player;
+    this.player = null;
+    this.mediaSource = null;
+    this.buffer = null;
+    this.playerState = 'idle';
+    if (player !== null) {
+      try {
+        await player.release();
+      } catch (err) {
+        const e = err as BusinessError;
+        console.warn(`StreamSource.releaseInternal failed: ${e.code} ${e.message}`);
+      }
+    }
+  }
+
+  private waitForPrepared(): Promise<boolean> {
+    return new Promise<boolean>((resolve) => {
+      if (this.playerState === 'prepared' || this.playerState === 'paused') {
+        resolve(true);
+        return;
+      }
+      const start = Date.now();
+      const handle = setInterval(() => {
+        const ready = this.playerState === 'prepared' || this.playerState === 'paused';
+        const expired = Date.now() - start >= 3000;
+        if (ready || expired) {
+          clearInterval(handle);
+          resolve(ready);
+        }
+      }, 50);
+    });
   }
 
   async pause(): Promise<void> {
@@ -87,6 +145,8 @@ export class StreamSourceService {
     this.mediaSource = null;
     this.buffer = null;
     this.events = null;
+    this.savedContext = null;
+    this.playerState = 'idle';
     if (player !== null) {
       try {
         await player.release();
@@ -142,6 +202,7 @@ export class StreamSourceService {
   onLoaderOpen(request: media.MediaSourceLoadingRequest): number {
     const uuid = this.nextUuid++;
     this.requests.set(uuid, request);
+    console.info(`Loader open uuid=${uuid} totalLength=${this.totalLength}`);
     this.respondHeader(uuid, request);
     return uuid;
   }
@@ -153,29 +214,24 @@ export class StreamSourceService {
       return;
     }
     const total = this.totalLength;
+    console.info(`Loader read uuid=${uuid} offset=${offset} length=${length} total=${total}`);
     if (offset >= total) {
       this.finishRequest(uuid, request);
       return;
     }
-    const end = Math.min(total, offset + length + READAHEAD_BYTES);
-    if (end <= offset) {
-      return;
-    }
+    const end = total;
     try {
       const data = StreamSourceService.sliceToArrayBuffer(buffer, offset, end);
       const written = request.respondData(uuid, offset, data);
+      console.info(`Loader respondData uuid=${uuid} offset=${offset} sent=${end - offset} written=${written}`);
       if (written < 0) {
         return;
       }
-      const advanced = written > 0 ? written : end - offset;
-      const newFrontier = offset + advanced;
+      const newFrontier = end;
       if (newFrontier > this.deliveredBytes) {
         this.deliveredBytes = Math.min(total, newFrontier);
       }
       this.notifyDownload();
-      if (newFrontier >= total) {
-        this.finishRequest(uuid, request);
-      }
     } catch (err) {
       const e = err as BusinessError;
       console.warn(`StreamSource.respondData failed: ${e.code} ${e.message}`);
@@ -232,6 +288,7 @@ export class StreamSourceService {
     }
     player.on('stateChange', (state: string) => {
       console.info(`AVPlayer state: ${state}`);
+      this.playerState = state;
       if (state === 'initialized') {
         void this.preparePlayer();
       } else if (state === 'completed') {
