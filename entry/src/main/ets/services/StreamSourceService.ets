@@ -9,7 +9,7 @@ import {
   SAMPLE_RAWFILE
 } from '../constants/MediaConfig';
 
-const STREAM_KEY: string = 'memory://sample';
+const STREAM_KEY: string = 'memory://sample.mp4';
 const READAHEAD_BYTES: number = 64 * 1024;
 
 interface PendingRange {
@@ -46,12 +46,8 @@ export class StreamSourceService {
       const player: media.AVPlayer = await media.createAVPlayer();
       this.player = player;
       this.attachPlayerListeners(events);
-      const source: media.MediaSource = media.createMediaSourceWithUrl(STREAM_KEY, {
-        'Content-Type': SAMPLE_MIME_TYPE
-      });
-      source.setMediaResourceLoaderDelegate(this.buildLoader());
-      this.mediaSource = source;
-      player.setMediaSource(source);
+      const source = this.createMediaSource();
+      await player.setMediaSource(source);
       this.startPump();
       events.onStatus('loading');
       return true;
@@ -125,6 +121,15 @@ export class StreamSourceService {
     this.totalLength = data.byteLength;
   }
 
+  private createMediaSource(): media.MediaSource {
+    const source: media.MediaSource = media.createMediaSourceWithUrl(STREAM_KEY, {
+      'Content-Type': SAMPLE_MIME_TYPE
+    });
+    source.setMediaResourceLoaderDelegate(this.buildLoader());
+    this.mediaSource = source;
+    return source;
+  }
+
   private buildLoader(): media.MediaSourceLoader {
     const open = (request: media.MediaSourceLoadingRequest): number => this.handleOpen(request);
     const read = (uuid: number, offset: number, length: number): void => {
@@ -180,7 +185,8 @@ export class StreamSourceService {
     try {
       request.respondHeader(uuid, {
         'Content-Type': SAMPLE_MIME_TYPE,
-        'Content-Length': `${this.totalLength}`
+        'Content-Length': `${this.totalLength}`,
+        'Accept-Ranges': 'bytes'
       });
     } catch (err) {
       const e = err as BusinessError;
@@ -206,10 +212,13 @@ export class StreamSourceService {
 
   private pumpOnce(): void {
     const buffer = this.buffer;
-    if (buffer === null || this.pending.length === 0) {
+    if (buffer === null) {
       return;
     }
     const total = this.totalLength;
+    if (this.pending.length === 0) {
+      return;
+    }
     const next: PendingRange[] = [];
     for (const range of this.pending) {
       this.deliverChunk(buffer, total, range);
@@ -249,7 +258,7 @@ export class StreamSourceService {
     }
     const remaining = range.length - range.sent;
     if (remaining <= 0) {
-      this.finish(request, range);
+      range.done = true;
       return;
     }
     const chunkLen = Math.min(CHUNK_SIZE, remaining);
@@ -262,6 +271,9 @@ export class StreamSourceService {
     const data = StreamSourceService.sliceToArrayBuffer(buffer, start, end);
     try {
       const written = request.respondData(range.uuid, start, data);
+      if (written === -3) {
+        return;
+      }
       if (written < 0) {
         range.done = true;
         this.requests.delete(range.uuid);
@@ -274,13 +286,15 @@ export class StreamSourceService {
       if (newEnd > prevMax) {
         this.deliveredMax.set(range.uuid, newEnd);
       }
-      if (range.sent >= range.length || newEnd >= total) {
+      if (newEnd >= total) {
         this.finish(request, range);
+      } else if (range.sent >= range.length) {
+        range.done = true;
       }
     } catch (err) {
       const e = err as BusinessError;
       console.warn(`StreamSource.respondData failed: ${e.code} ${e.message}`);
-      this.finish(request, range);
+      range.done = true;
     }
   }
 
@@ -314,6 +328,7 @@ export class StreamSourceService {
       if (state === 'initialized') {
         void this.preparePlayer();
       } else if (state === 'completed') {
+        events.onPlayback(100);
         events.onStatus('completed');
       }
     });

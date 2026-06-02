@@ -1,3 +1,4 @@
+import { AudioClipPageBuilder } from './AudioClipPage';
 import { GalleryPageBuilder } from './GalleryPage';
 import { RecordPageBuilder } from './RecordPage';
 import { StreamPageBuilder } from './StreamPage';
@@ -17,41 +18,36 @@ function HomePageBuilder() {
 @Component
 struct HomePage {
   @Consume('pathStack') pathStack: NavPathStack;
-  private scroller: Scroller = new Scroller();
 
   build() {
-    Scroll(this.scroller) {
-      Column({ space: 12 }) {
-        Text('Media Studio')
-          .fontSize(18)
-          .fontWeight(FontWeight.Bold)
-          .fontColor(COLOR_TEXT_PRIMARY)
-          .margin({ top: 16, bottom: 4 })
+    Column({ space: 8 }) {
+      Text('Media Studio')
+        .fontSize(16)
+        .fontWeight(FontWeight.Bold)
+        .fontColor(COLOR_TEXT_PRIMARY)
+        .margin({ top: 12, bottom: 2 })
 
-        Text('Record, preview, stream')
-          .fontSize(11)
-          .fontColor(COLOR_TEXT_SECONDARY)
-          .margin({ bottom: 12 })
+      Text('Record, preview, stream')
+        .fontSize(10)
+        .fontColor(COLOR_TEXT_SECONDARY)
+        .margin({ bottom: 6 })
 
-        this.HomeButton('Record', '●', () => {
-          this.pathStack.pushPathByName('RecordPage', null);
-        })
-        this.HomeButton('Gallery', '▦', () => {
-          this.pathStack.pushPathByName('GalleryPage', null);
-        })
-        this.HomeButton('Stream', '▶', () => {
-          this.pathStack.pushPathByName('StreamPage', null);
-        })
-      }
-      .width('100%')
-      .padding({ left: 16, right: 16, bottom: 16 })
-      .alignItems(HorizontalAlign.Center)
+      this.HomeButton('Record', '●', () => {
+        this.pathStack.pushPathByName('RecordPage', null);
+      })
+      this.HomeButton('Gallery', '▦', () => {
+        this.pathStack.pushPathByName('GalleryPage', null);
+      })
+      this.HomeButton('Stream', '▶', () => {
+        this.pathStack.pushPathByName('StreamPage', null);
+      })
     }
     .width('100%')
     .height('100%')
+    .padding({ left: 16, right: 16, bottom: 14 })
+    .alignItems(HorizontalAlign.Center)
+    .justifyContent(FlexAlign.Start)
     .backgroundColor(COLOR_BG)
-    .scrollBar(BarState.Off)
-    .edgeEffect(EdgeEffect.Spring)
   }
 
   @Builder
@@ -59,16 +55,16 @@ struct HomePage {
     Button() {
       Row({ space: 10 }) {
         Text(glyph)
-          .fontSize(18)
+          .fontSize(14)
           .fontColor(COLOR_TEXT_PRIMARY)
         Text(label)
-          .fontSize(14)
+          .fontSize(12)
           .fontColor(COLOR_TEXT_PRIMARY)
       }
     }
-    .width('80%')
-    .height(44)
-    .borderRadius(22)
+    .width('76%')
+    .height(34)
+    .borderRadius(17)
     .backgroundColor(COLOR_PANEL)
     .onClick(() => {
       action();
@@ -87,6 +83,8 @@ struct Index {
       RecordPageBuilder()
     } else if (name === 'GalleryPage') {
       GalleryPageBuilder()
+    } else if (name === 'AudioClipPage') {
+      AudioClipPageBuilder()
     } else if (name === 'ThumbnailsPage') {
       ThumbnailsPageBuilder()
     } else if (name === 'StreamPage') {

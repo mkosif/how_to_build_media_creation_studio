@@ -1,6 +1,5 @@
 import { common } from '@kit.AbilityKit';
 import { image } from '@kit.ImageKit';
-import { FrameItem, ThumbnailStrip } from '../components/ThumbnailStrip';
 import {
   COLOR_BG,
   COLOR_PANEL,
@@ -10,6 +9,11 @@ import {
 import { ThumbnailService } from '../services/ThumbnailService';
 
 type LoadState = 'idle' | 'loading' | 'ready' | 'failed';
+
+interface FrameItem {
+  id: string;
+  pixelMap: image.PixelMap;
+}
 
 @Builder
 export function ThumbnailsPageBuilder() {
@@ -30,6 +34,11 @@ struct ThumbnailsPage {
     void this.extract();
   }
 
+  aboutToDisappear(): void {
+    this.disposed = true;
+    this.releaseFrames();
+  }
+
   build() {
     NavDestination() {
       Column({ space: 10 }) {
@@ -43,8 +52,7 @@ struct ThumbnailsPage {
           .fontSize(11)
           .fontColor(COLOR_TEXT_SECONDARY)
 
-        ThumbnailStrip({ frames: this.frames })
-          .padding({ top: 6, bottom: 6 })
+        this.FrameRow()
 
         Text(this.message)
           .fontSize(10)
@@ -70,6 +78,33 @@ struct ThumbnailsPage {
     }
     .hideTitleBar(true)
     .backgroundColor(COLOR_BG)
+  }
+
+  @Builder
+  FrameRow() {
+    if (this.frames.length === 0) {
+      Row() {
+        Text(this.state === 'loading' ? '...' : 'No frames')
+          .fontSize(11)
+          .fontColor(COLOR_TEXT_SECONDARY)
+      }
+      .height(48)
+      .width('100%')
+      .justifyContent(FlexAlign.Center)
+    } else {
+      Row({ space: 6 }) {
+        ForEach(this.frames, (frame: FrameItem) => {
+          Image(frame.pixelMap)
+            .width(44)
+            .height(44)
+            .borderRadius(6)
+            .backgroundColor(COLOR_PANEL)
+            .objectFit(ImageFit.Cover)
+        }, (frame: FrameItem) => frame.id)
+      }
+      .width('100%')
+      .justifyContent(FlexAlign.Center)
+    }
   }
 
   private subtitle(): string {
@@ -112,7 +147,10 @@ struct ThumbnailsPage {
       }
       this.frames = items;
       this.durationMs = batch.durationMs;
-      this.state = 'ready';
+      this.state = items.length > 0 ? 'ready' : 'failed';
+      if (items.length === 0) {
+        this.message = 'No frames decoded';
+      }
     } catch (err) {
       if (!this.disposed) {
         this.state = 'failed';
@@ -137,10 +175,5 @@ struct ThumbnailsPage {
     } catch (err) {
       console.warn(`ThumbnailsPage.release failed: ${(err as Error).message}`);
     }
-  }
-
-  aboutToDisappear(): void {
-    this.disposed = true;
-    this.releaseFrames();
   }
 }

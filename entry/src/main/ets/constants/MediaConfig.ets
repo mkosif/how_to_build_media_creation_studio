@@ -32,7 +32,7 @@ export const SAMPLE_RAWFILE: string = 'sample.mp4';
 export const SAMPLE_DISPLAY_NAME: string = 'Sample.mp4';
 export const SAMPLE_MIME_TYPE: string = 'video/mp4';
 
-export const THUMB_PCTS: number[] = [0.1, 0.3, 0.5, 0.7];
+export const THUMB_PCTS: number[] = [0.08, 0.36, 0.64, 0.9];
 export const THUMB_WIDTH_PX: number = 96;
 export const THUMB_HEIGHT_PX: number = 96;
 

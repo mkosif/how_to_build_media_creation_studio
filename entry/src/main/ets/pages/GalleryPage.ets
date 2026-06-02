@@ -8,6 +8,7 @@ import {
 } from '../constants/MediaConfig';
 import { ClipEntry } from '../model/ClipEntry';
 import { ClipRepository } from '../services/ClipRepository';
+import { ClipSelectionService } from '../services/ClipSelectionService';
 
 @Builder
 export function GalleryPageBuilder() {
@@ -25,12 +26,12 @@ struct GalleryPage {
 
   build() {
     NavDestination() {
-      Column({ space: 8 }) {
+      Column({ space: 6 }) {
         Text('Gallery')
           .fontSize(16)
           .fontWeight(FontWeight.Bold)
           .fontColor(COLOR_TEXT_PRIMARY)
-          .margin({ top: 12, bottom: 4 })
+          .margin({ top: 10, bottom: 4 })
 
         List({ space: 6 }) {
           ForEach(this.clips, (clip: ClipEntry) => {
@@ -39,10 +40,11 @@ struct GalleryPage {
             }
           }, (clip: ClipEntry) => clip.id)
         }
-        .width('100%')
+        .width('78%')
         .layoutWeight(1)
-        .padding({ left: 12, right: 12, bottom: 8 })
+        .padding({ bottom: 28 })
         .scrollBar(BarState.Off)
+        .edgeEffect(EdgeEffect.None)
       }
       .width('100%')
       .height('100%')
@@ -57,36 +59,43 @@ struct GalleryPage {
 
   @Builder
   ClipRow(clip: ClipEntry) {
-    Row({ space: 8 }) {
+    Row({ space: 6 }) {
       Text(clip.kind === 'video' ? '▷' : '♪')
-        .fontSize(18)
+        .fontSize(15)
         .fontColor(COLOR_TEXT_PRIMARY)
-        .width(24)
+        .width(18)
         .textAlign(TextAlign.Center)
       Column({ space: 2 }) {
         Text(clip.name)
-          .fontSize(12)
-          .fontColor(COLOR_TEXT_PRIMARY)
-        Text(this.subtitle(clip))
           .fontSize(10)
+          .fontColor(COLOR_TEXT_PRIMARY)
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+        Text(this.subtitle(clip))
+          .fontSize(8)
           .fontColor(COLOR_TEXT_SECONDARY)
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
       }
       .alignItems(HorizontalAlign.Start)
       .layoutWeight(1)
 
       if (clip.source === 'sandbox') {
-        Text('Delete')
-          .fontSize(10)
+        Text('×')
+          .fontSize(16)
           .fontColor(COLOR_TEXT_MUTED)
-          .padding({ left: 6, right: 6, top: 4, bottom: 4 })
+          .width(28)
+          .height(28)
+          .textAlign(TextAlign.Center)
           .onClick(() => {
             this.removeClip(clip);
           })
       }
     }
     .width('100%')
-    .padding(8)
-    .borderRadius(10)
+    .height(48)
+    .padding({ left: 7, right: 6 })
+    .borderRadius(8)
     .backgroundColor(COLOR_PANEL)
     .onClick(() => {
       this.openClip(clip);
@@ -98,7 +107,7 @@ struct GalleryPage {
       return 'Bundled · tap for thumbnails';
     }
     const kb = Math.max(1, Math.round(clip.sizeBytes / 1024));
-    return `${kb} KB · audio`;
+    return `${kb} KB · tap to play`;
   }
 
   private refresh(): void {
@@ -115,6 +124,9 @@ struct GalleryPage {
   private openClip(clip: ClipEntry): void {
     if (clip.kind === 'video') {
       this.pathStack.pushPathByName('ThumbnailsPage', null);
+      return;
     }
+    ClipSelectionService.set(clip);
+    this.pathStack.pushPathByName('AudioClipPage', null);
   }
 }

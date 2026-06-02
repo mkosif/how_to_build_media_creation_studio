@@ -91,6 +91,7 @@ struct StreamPage {
       .width('80%')
       Progress({ value: value, total: 100, type: ProgressType.Linear })
         .width('80%')
+        .height(6)
         .color(color)
         .backgroundColor(COLOR_PANEL)
     }

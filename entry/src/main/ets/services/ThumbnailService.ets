@@ -12,23 +12,14 @@ export interface ThumbnailBatch {
 
 export class ThumbnailService {
   static async extractSampleFrames(context: common.UIAbilityContext): Promise<ThumbnailBatch> {
-    const fd: resourceManager.RawFileDescriptor = await context.resourceManager.getRawFd(SAMPLE_RAWFILE);
-    try {
-      const durationUs = await ThumbnailService.fetchDurationUs(fd);
-      const timestamps: number[] = ThumbnailService.buildTimestamps(durationUs);
-      const frames: image.PixelMap[] = await ThumbnailService.fetchFrames(fd, timestamps);
-      return { durationMs: Math.round(durationUs / 1000), frames };
-    } finally {
-      try {
-        await context.resourceManager.closeRawFd(SAMPLE_RAWFILE);
-      } catch (err) {
-        const e = err as BusinessError;
-        console.warn(`ThumbnailService.closeRawFd failed: ${e.code} ${e.message}`);
-      }
-    }
+    const durationUs = await ThumbnailService.readDurationUs(context);
+    const timestamps = ThumbnailService.buildTimestamps(durationUs);
+    const frames = await ThumbnailService.readFrames(context, timestamps);
+    return { durationMs: Math.round(durationUs / 1000), frames };
   }
 
-  private static async fetchDurationUs(fd: resourceManager.RawFileDescriptor): Promise<number> {
+  private static async readDurationUs(context: common.UIAbilityContext): Promise<number> {
+    const fd: resourceManager.RawFileDescriptor = await context.resourceManager.getRawFd(SAMPLE_RAWFILE);
     let durationUs = 0;
     let extractor: media.AVMetadataExtractor | null = null;
     try {
@@ -43,7 +34,7 @@ export class ThumbnailService {
       }
     } catch (err) {
       const e = err as BusinessError;
-      console.warn(`ThumbnailService.fetchDuration failed: ${e.code} ${e.message}`);
+      console.warn(`ThumbnailService.duration failed: ${e.code} ${e.message}`);
     } finally {
       if (extractor !== null) {
         try {
@@ -53,9 +44,15 @@ export class ThumbnailService {
           console.warn(`ThumbnailService.extractor.release failed: ${e.code} ${e.message}`);
         }
       }
+      try {
+        await context.resourceManager.closeRawFd(SAMPLE_RAWFILE);
+      } catch (err) {
+        const e = err as BusinessError;
+        console.warn(`ThumbnailService.closeRawFd (metadata) failed: ${e.code} ${e.message}`);
+      }
     }
     if (durationUs <= 0) {
-      durationUs = 3_000_000;
+      durationUs = 12_000_000;
     }
     return durationUs;
   }
@@ -68,34 +65,54 @@ export class ThumbnailService {
     return out;
   }
 
-  private static async fetchFrames(
-    fd: resourceManager.RawFileDescriptor,
+  private static async readFrames(
+    context: common.UIAbilityContext,
     timestamps: number[]
   ): Promise<image.PixelMap[]> {
-    const gen: media.AVImageGenerator = await media.createAVImageGenerator();
-    gen.fdSrc = { fd: fd.fd, offset: fd.offset, length: fd.length };
-    const params: media.PixelMapParams = {
-      width: THUMB_WIDTH_PX,
-      height: THUMB_HEIGHT_PX
-    };
+    const fd: resourceManager.RawFileDescriptor = await context.resourceManager.getRawFd(SAMPLE_RAWFILE);
+    let gen: media.AVImageGenerator | null = null;
     const frames: image.PixelMap[] = [];
     try {
+      gen = await media.createAVImageGenerator();
+      gen.fdSrc = { fd: fd.fd, offset: fd.offset, length: fd.length };
+      const params: media.PixelMapParams = {
+        width: THUMB_WIDTH_PX,
+        height: THUMB_HEIGHT_PX
+      };
       for (const tsUs of timestamps) {
-        const pm: image.PixelMap = await gen.fetchFrameByTime(
-          tsUs,
-          media.AVImageQueryOptions.AV_IMAGE_QUERY_CLOSEST_SYNC,
-          params
-        );
-        frames.push(pm);
+        try {
+          const pm: image.PixelMap = await gen.fetchFrameByTime(
+            tsUs,
+            media.AVImageQueryOptions.AV_IMAGE_QUERY_CLOSEST,
+            params
+          );
+          const info = await pm.getImageInfo();
+          console.info(`Thumbnail at ${tsUs}us: ${info.size.width}x${info.size.height}`);
+          frames.push(pm);
+        } catch (err) {
+          const e = err as BusinessError;
+          console.warn(`ThumbnailService.frame at ${tsUs}us failed: ${e.code} ${e.message}`);
+        }
       }
-      return frames;
+    } catch (err) {
+      const e = err as BusinessError;
+      console.warn(`ThumbnailService.frames failed: ${e.code} ${e.message}`);
     } finally {
+      if (gen !== null) {
+        try {
+          await gen.release();
+        } catch (err) {
+          const e = err as BusinessError;
+          console.warn(`ThumbnailService.gen.release failed: ${e.code} ${e.message}`);
+        }
+      }
       try {
-        await gen.release();
+        await context.resourceManager.closeRawFd(SAMPLE_RAWFILE);
       } catch (err) {
         const e = err as BusinessError;
-        console.warn(`ThumbnailService.gen.release failed: ${e.code} ${e.message}`);
+        console.warn(`ThumbnailService.closeRawFd (frames) failed: ${e.code} ${e.message}`);
       }
     }
+    return frames;
   }
 }

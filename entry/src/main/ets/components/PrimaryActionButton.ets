@@ -1,4 +1,8 @@
-import { COLOR_ACCENT, COLOR_ACCENT_DIM, COLOR_TEXT_PRIMARY } from '../constants/MediaConfig';
+import {
+  COLOR_ACCENT,
+  COLOR_ACCENT_DIM,
+  COLOR_TEXT_PRIMARY
+} from '../constants/MediaConfig';
 
 @Component
 export struct PrimaryActionButton {
@@ -9,21 +13,26 @@ export struct PrimaryActionButton {
 
   build() {
     Button() {
-      Column({ space: 4 }) {
+      Row({ space: 8 }) {
         Text(this.glyph)
-          .fontSize(34)
+          .fontSize(16)
           .fontColor(COLOR_TEXT_PRIMARY)
         Text(this.label)
-          .fontSize(11)
+          .fontSize(8)
+          .fontWeight(FontWeight.Medium)
           .fontColor(COLOR_TEXT_PRIMARY)
-          .letterSpacing(1)
       }
+      .justifyContent(FlexAlign.Center)
+      .alignItems(VerticalAlign.Center)
     }
-    .width(108)
-    .height(108)
-    .borderRadius(54)
-    .backgroundColor(this.active ? COLOR_ACCENT : COLOR_ACCENT_DIM)
-    .shadow({ radius: 8, color: '#44000000', offsetX: 0, offsetY: 2 })
+    .width(112)
+    .height(54)
+    .borderRadius(27)
+    .backgroundColor(this.active ? COLOR_ACCENT : '#151A20')
+    .border({
+      width: 2,
+      color: COLOR_ACCENT_DIM
+    })
     .onClick(() => {
       this.onTap();
     })

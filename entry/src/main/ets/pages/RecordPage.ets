@@ -24,7 +24,7 @@ struct RecordPage {
   @State statusMessage: string = '';
   @State elapsedMs: number = 0;
   @State profileIndex: number = 0;
-  @State busy: boolean = false;
+  private busy: boolean = false;
   private recorder: RecorderService = new RecorderService();
   private disposed: boolean = false;
 
@@ -35,12 +35,12 @@ struct RecordPage {
 
   build() {
     NavDestination() {
-      Column({ space: 12 }) {
+      Column({ space: 8 }) {
         Text('Record')
           .fontSize(16)
           .fontWeight(FontWeight.Bold)
           .fontColor(COLOR_TEXT_PRIMARY)
-          .margin({ top: 12 })
+          .margin({ top: 8 })
 
         this.ProfilePill()
 
@@ -54,19 +54,21 @@ struct RecordPage {
           glyph: this.status === 'recording' ? '■' : '●',
           active: this.status === 'recording',
           onTap: () => {
-            this.handlePrimaryAction();
+            void this.handlePrimaryAction();
           }
         })
 
-        Text(this.formatStatus())
-          .fontSize(11)
-          .fontColor(COLOR_TEXT_SECONDARY)
-          .textAlign(TextAlign.Center)
-          .padding({ left: 16, right: 16 })
+        if (this.shouldShowStatus()) {
+          Text(this.formatStatus())
+            .fontSize(11)
+            .fontColor(COLOR_TEXT_SECONDARY)
+            .textAlign(TextAlign.Center)
+            .padding({ left: 16, right: 16 })
+        }
       }
       .width('100%')
       .height('100%')
-      .padding(12)
+      .padding({ left: 12, right: 12, top: 8, bottom: 8 })
       .alignItems(HorizontalAlign.Center)
       .justifyContent(FlexAlign.Start)
       .backgroundColor(COLOR_BG)
@@ -137,6 +139,9 @@ struct RecordPage {
       } else {
         await this.startRecording();
       }
+    } catch (err) {
+      this.status = 'failed';
+      this.statusMessage = this.formatActionError(err);
     } finally {
       this.busy = false;
     }
@@ -181,11 +186,23 @@ struct RecordPage {
 
   private formatStatus(): string {
     if (this.status === 'idle') {
-      return `Profile: ${this.activeProfile().label}`;
+      return '';
     }
     if (this.statusMessage.length > 0) {
       return `${this.status} · ${this.statusMessage}`;
     }
     return this.status;
+  }
+
+  private shouldShowStatus(): boolean {
+    return this.status !== 'idle' || this.statusMessage.length > 0;
+  }
+
+  private formatActionError(err: Object): string {
+    const e = err as Error;
+    if (e.message !== undefined && e.message.length > 0) {
+      return e.message;
+    }
+    return 'Action failed';
   }
 }
