@@ -26,12 +26,12 @@ struct GalleryPage {
 
   build() {
     NavDestination() {
-      Column({ space: 6 }) {
+      Column({ space: 8 }) {
         Text('Gallery')
           .fontSize(16)
           .fontWeight(FontWeight.Bold)
           .fontColor(COLOR_TEXT_PRIMARY)
-          .margin({ top: 10, bottom: 4 })
+          .margin({ top: 10, bottom: 8 })
 
         List({ space: 6 }) {
           ForEach(this.clips, (clip: ClipEntry) => {
@@ -42,7 +42,7 @@ struct GalleryPage {
         }
         .width('78%')
         .layoutWeight(1)
-        .padding({ bottom: 28 })
+        .padding({ top: 4, bottom: 28 })
         .scrollBar(BarState.Off)
         .edgeEffect(EdgeEffect.None)
       }
@@ -61,7 +61,7 @@ struct GalleryPage {
   ClipRow(clip: ClipEntry) {
     Row({ space: 6 }) {
       Text(clip.kind === 'video' ? '▷' : '♪')
-        .fontSize(15)
+        .fontSize(14)
         .fontColor(COLOR_TEXT_PRIMARY)
         .width(18)
         .textAlign(TextAlign.Center)
@@ -82,7 +82,7 @@ struct GalleryPage {
 
       if (clip.source === 'sandbox') {
         Text('×')
-          .fontSize(16)
+          .fontSize(14)
           .fontColor(COLOR_TEXT_MUTED)
           .width(28)
           .height(28)
@@ -93,7 +93,7 @@ struct GalleryPage {
       }
     }
     .width('100%')
-    .height(48)
+    .height(44)
     .padding({ left: 7, right: 6 })
     .borderRadius(8)
     .backgroundColor(COLOR_PANEL)
