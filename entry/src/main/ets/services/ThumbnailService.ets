@@ -19,7 +19,14 @@ export class ThumbnailService {
   }
 
   private static async readDurationUs(context: common.UIAbilityContext): Promise<number> {
-    const fd: resourceManager.RawFileDescriptor = await context.resourceManager.getRawFd(SAMPLE_RAWFILE);
+    let fd: resourceManager.RawFileDescriptor;
+    try {
+      fd = await context.resourceManager.getRawFd(SAMPLE_RAWFILE);
+    } catch (err) {
+      const e = err as BusinessError;
+      console.warn(`ThumbnailService.getRawFd (metadata) failed: ${e.code} ${e.message}`);
+      return 12_000_000;
+    }
     let durationUs = 0;
     let extractor: media.AVMetadataExtractor | null = null;
     try {
@@ -69,7 +76,14 @@ export class ThumbnailService {
     context: common.UIAbilityContext,
     timestamps: number[]
   ): Promise<image.PixelMap[]> {
-    const fd: resourceManager.RawFileDescriptor = await context.resourceManager.getRawFd(SAMPLE_RAWFILE);
+    let fd: resourceManager.RawFileDescriptor;
+    try {
+      fd = await context.resourceManager.getRawFd(SAMPLE_RAWFILE);
+    } catch (err) {
+      const e = err as BusinessError;
+      console.warn(`ThumbnailService.getRawFd (frames) failed: ${e.code} ${e.message}`);
+      return [];
+    }
     let gen: media.AVImageGenerator | null = null;
     const frames: image.PixelMap[] = [];
     try {

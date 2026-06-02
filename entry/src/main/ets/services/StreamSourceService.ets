@@ -2,23 +2,10 @@ import { media } from '@kit.MediaKit';
 import { audio } from '@kit.AudioKit';
 import { common } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
-import {
-  CHUNK_INTERVAL_MS,
-  CHUNK_SIZE,
-  SAMPLE_MIME_TYPE,
-  SAMPLE_RAWFILE
-} from '../constants/MediaConfig';
+import { SAMPLE_MIME_TYPE, SAMPLE_RAWFILE } from '../constants/MediaConfig';
 
-const STREAM_KEY: string = 'memory://sample.mp4';
+const STREAM_KEY: string = 'http://memory.local/sample.mp4';
 const READAHEAD_BYTES: number = 64 * 1024;
-
-interface PendingRange {
-  uuid: number;
-  offset: number;
-  length: number;
-  sent: number;
-  done: boolean;
-}
 
 export interface StreamEvents {
   onStatus: (status: string, message?: string) => void;
@@ -32,10 +19,8 @@ export class StreamSourceService {
   private mediaSource: media.MediaSource | null = null;
   private buffer: Uint8Array | null = null;
   private totalLength: number = 0;
-  private pumpHandle: number = -1;
-  private pending: PendingRange[] = [];
   private requests: Map<number, media.MediaSourceLoadingRequest> = new Map();
-  private deliveredMax: Map<number, number> = new Map();
+  private deliveredBytes: number = 0;
   private nextUuid: number = 1;
   private events: StreamEvents | null = null;
 
@@ -48,7 +33,6 @@ export class StreamSourceService {
       this.attachPlayerListeners(events);
       const source = this.createMediaSource();
       await player.setMediaSource(source);
-      this.startPump();
       events.onStatus('loading');
       return true;
     } catch (err) {
@@ -96,10 +80,8 @@ export class StreamSourceService {
   }
 
   async release(): Promise<void> {
-    this.stopPump();
-    this.pending = [];
     this.requests.clear();
-    this.deliveredMax.clear();
+    this.deliveredBytes = 0;
     const player = this.player;
     this.player = null;
     this.mediaSource = null;
@@ -116,69 +98,92 @@ export class StreamSourceService {
   }
 
   private async loadBuffer(context: common.UIAbilityContext): Promise<void> {
-    const data: Uint8Array = await context.resourceManager.getRawFileContent(SAMPLE_RAWFILE);
+    let data: Uint8Array;
+    try {
+      data = await context.resourceManager.getRawFileContent(SAMPLE_RAWFILE);
+    } catch (err) {
+      const e = err as BusinessError;
+      throw new Error(`getRawFileContent failed: ${e.code} ${e.message}`);
+    }
     this.buffer = data;
     this.totalLength = data.byteLength;
+    this.deliveredBytes = 0;
   }
 
   private createMediaSource(): media.MediaSource {
-    const source: media.MediaSource = media.createMediaSourceWithUrl(STREAM_KEY, {
-      'Content-Type': SAMPLE_MIME_TYPE
-    });
+    let source: media.MediaSource;
+    try {
+      source = media.createMediaSourceWithUrl(STREAM_KEY, {
+        'Content-Type': SAMPLE_MIME_TYPE
+      });
+    } catch (err) {
+      const e = err as BusinessError;
+      throw new Error(`createMediaSourceWithUrl failed: ${e.code} ${e.message}`);
+    }
     source.setMediaResourceLoaderDelegate(this.buildLoader());
     this.mediaSource = source;
     return source;
   }
 
   private buildLoader(): media.MediaSourceLoader {
-    const open = (request: media.MediaSourceLoadingRequest): number => this.handleOpen(request);
+    const owner = this;
+    const open = (request: media.MediaSourceLoadingRequest): number => {
+      return owner.onLoaderOpen(request);
+    };
     const read = (uuid: number, offset: number, length: number): void => {
-      this.handleRead(uuid, offset, length);
+      owner.onLoaderRead(uuid, offset, length);
     };
     const close = (uuid: number): void => {
-      this.handleClose(uuid);
+      owner.onLoaderClose(uuid);
     };
     return { open, read, close } as media.MediaSourceLoader;
   }
 
-  private handleOpen(request: media.MediaSourceLoadingRequest): number {
+  onLoaderOpen(request: media.MediaSourceLoadingRequest): number {
     const uuid = this.nextUuid++;
     this.requests.set(uuid, request);
-    this.deliveredMax.set(uuid, 0);
     this.respondHeader(uuid, request);
     return uuid;
   }
 
-  private handleRead(uuid: number, offset: number, length: number): void {
-    if (this.totalLength === 0) {
+  onLoaderRead(uuid: number, offset: number, length: number): void {
+    const request = this.requests.get(uuid);
+    const buffer = this.buffer;
+    if (request === undefined || buffer === null) {
       return;
     }
-    const maxSent = this.deliveredMax.get(uuid) ?? 0;
-    const start = Math.max(offset, maxSent);
-    const end = Math.min(this.totalLength, offset + length + READAHEAD_BYTES);
-    if (end <= start) {
+    const total = this.totalLength;
+    if (offset >= total) {
+      this.finishRequest(uuid, request);
       return;
     }
-    const range: PendingRange = {
-      uuid,
-      offset: start,
-      length: end - start,
-      sent: 0,
-      done: false
-    };
-    this.pending.push(range);
+    const end = Math.min(total, offset + length + READAHEAD_BYTES);
+    if (end <= offset) {
+      return;
+    }
+    try {
+      const data = StreamSourceService.sliceToArrayBuffer(buffer, offset, end);
+      const written = request.respondData(uuid, offset, data);
+      if (written < 0) {
+        return;
+      }
+      const advanced = written > 0 ? written : end - offset;
+      const newFrontier = offset + advanced;
+      if (newFrontier > this.deliveredBytes) {
+        this.deliveredBytes = Math.min(total, newFrontier);
+      }
+      this.notifyDownload();
+      if (newFrontier >= total) {
+        this.finishRequest(uuid, request);
+      }
+    } catch (err) {
+      const e = err as BusinessError;
+      console.warn(`StreamSource.respondData failed: ${e.code} ${e.message}`);
+    }
   }
 
-  private handleClose(uuid: number): void {
-    const kept: PendingRange[] = [];
-    for (const range of this.pending) {
-      if (range.uuid !== uuid) {
-        kept.push(range);
-      }
-    }
-    this.pending = kept;
+  onLoaderClose(uuid: number): void {
     this.requests.delete(uuid);
-    this.deliveredMax.delete(uuid);
   }
 
   private respondHeader(uuid: number, request: media.MediaSourceLoadingRequest): void {
@@ -194,107 +199,22 @@ export class StreamSourceService {
     }
   }
 
-  private startPump(): void {
-    if (this.pumpHandle !== -1) {
-      return;
-    }
-    this.pumpHandle = setInterval(() => {
-      this.pumpOnce();
-    }, CHUNK_INTERVAL_MS);
-  }
-
-  private stopPump(): void {
-    if (this.pumpHandle !== -1) {
-      clearInterval(this.pumpHandle);
-      this.pumpHandle = -1;
-    }
-  }
-
-  private pumpOnce(): void {
-    const buffer = this.buffer;
-    if (buffer === null) {
-      return;
-    }
-    const total = this.totalLength;
-    if (this.pending.length === 0) {
-      return;
-    }
-    const next: PendingRange[] = [];
-    for (const range of this.pending) {
-      this.deliverChunk(buffer, total, range);
-      if (!range.done) {
-        next.push(range);
-      }
-    }
-    this.pending = next;
+  private notifyDownload(): void {
     const events = this.events;
-    if (events !== null && total > 0) {
-      const pct = Math.min(100, Math.round((this.computeMaxDelivered() / total) * 100));
-      events.onDownload(pct);
+    const total = this.totalLength;
+    if (events === null || total === 0) {
+      return;
     }
+    const pct = Math.min(100, Math.round((this.deliveredBytes / total) * 100));
+    events.onDownload(pct);
   }
 
-  private computeMaxDelivered(): number {
-    let top = 0;
-    for (const value of this.deliveredMax.values()) {
-      if (value > top) {
-        top = value;
-      }
-    }
-    return top;
-  }
-
-  private deliverChunk(buffer: Uint8Array, total: number, range: PendingRange): void {
-    const request = this.requests.get(range.uuid);
-    if (request === undefined) {
-      range.done = true;
-      return;
-    }
-    const frontier = this.deliveredMax.get(range.uuid) ?? 0;
-    const naiveStart = range.offset + range.sent;
-    if (naiveStart < frontier) {
-      const skip = Math.min(range.length - range.sent, frontier - naiveStart);
-      range.sent += skip;
-    }
-    const remaining = range.length - range.sent;
-    if (remaining <= 0) {
-      range.done = true;
-      return;
-    }
-    const chunkLen = Math.min(CHUNK_SIZE, remaining);
-    const start = range.offset + range.sent;
-    if (start >= total) {
-      this.finish(request, range);
-      return;
-    }
-    const end = Math.min(total, start + chunkLen);
-    const data = StreamSourceService.sliceToArrayBuffer(buffer, start, end);
+  private finishRequest(uuid: number, request: media.MediaSourceLoadingRequest): void {
     try {
-      const written = request.respondData(range.uuid, start, data);
-      if (written === -3) {
-        return;
-      }
-      if (written < 0) {
-        range.done = true;
-        this.requests.delete(range.uuid);
-        return;
-      }
-      const advanced = written > 0 ? written : end - start;
-      range.sent += advanced;
-      const newEnd = start + advanced;
-      const prevMax = this.deliveredMax.get(range.uuid) ?? 0;
-      if (newEnd > prevMax) {
-        this.deliveredMax.set(range.uuid, newEnd);
-      }
-      if (newEnd >= total) {
-        this.finish(request, range);
-      } else if (range.sent >= range.length) {
-        range.done = true;
-      }
+      request.finishLoading(uuid, media.LoadingRequestError.LOADING_ERROR_SUCCESS);
     } catch (err) {
       const e = err as BusinessError;
-      console.warn(`StreamSource.respondData failed: ${e.code} ${e.message}`);
-      range.done = true;
+      console.warn(`StreamSource.finishLoading failed: ${e.code} ${e.message}`);
     }
   }
 
@@ -303,19 +223,6 @@ export class StreamSourceService {
     const out = new ArrayBuffer(view.byteLength);
     new Uint8Array(out).set(view);
     return out;
-  }
-
-  private finish(request: media.MediaSourceLoadingRequest, range: PendingRange): void {
-    if (range.done) {
-      return;
-    }
-    try {
-      request.finishLoading(range.uuid, media.LoadingRequestError.LOADING_ERROR_SUCCESS);
-    } catch (err) {
-      const e = err as BusinessError;
-      console.warn(`StreamSource.finishLoading failed: ${e.code} ${e.message}`);
-    }
-    range.done = true;
   }
 
   private attachPlayerListeners(events: StreamEvents): void {

@@ -163,8 +163,8 @@ struct AudioClipPage {
   private readVolumeText(): string {
     try {
       const volumeManager = audio.getAudioManager().getVolumeManager();
-      const volume = volumeManager.getVolumeByStream(audio.AudioVolumeType.MEDIA);
-      const muted = volumeManager.isSystemMutedForStream(audio.AudioVolumeType.MEDIA);
+      const volume = volumeManager.getVolumeByStream(audio.StreamUsage.STREAM_USAGE_MUSIC);
+      const muted = volumeManager.isSystemMutedForStream(audio.StreamUsage.STREAM_USAGE_MUSIC);
       return muted ? ` · muted · vol ${volume}` : ` · vol ${volume}`;
     } catch (err) {
       const e = err as BusinessError;

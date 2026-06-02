@@ -36,7 +36,6 @@ export class RecorderService {
   private tickHandle: number = -1;
   private deviceChangeBound: boolean = false;
   private audioManager: audio.AudioManager | null = null;
-  private stoppedCleanly: boolean = false;
   private stopping: boolean = false;
 
   async start(
@@ -48,7 +47,6 @@ export class RecorderService {
       events.onStatus('failed', 'Recorder busy');
       return false;
     }
-    this.stoppedCleanly = false;
     this.stopping = false;
     events.onStatus('preparing');
     try {
@@ -95,7 +93,6 @@ export class RecorderService {
     let entry: ClipEntry | null = null;
     try {
       await recorder.stop();
-      this.stoppedCleanly = true;
       const durationMs = Date.now() - this.startedAt;
       const path = this.filePath;
       const id = this.extractIdFromPath(path);
@@ -144,28 +141,33 @@ export class RecorderService {
     if (recorder === null) {
       return;
     }
-    recorder.on('stateChange', (
-      state: media.AVRecorderState,
-      reason: media.StateChangeReason
-    ) => {
-      console.info(`AVRecorder state: ${state}, reason: ${reason}`);
-      if (state === 'stopped' && !this.stopping && this.recorder !== null) {
-        events.onStatus('interrupted', 'Recorder stopped by system');
+    try {
+      recorder.on('stateChange', (
+        state: media.AVRecorderState,
+        reason: media.StateChangeReason
+      ) => {
+        console.info(`AVRecorder state: ${state}, reason: ${reason}`);
+        if (state === 'stopped' && !this.stopping && this.recorder !== null) {
+          events.onStatus('interrupted', 'Recorder stopped by system');
+          this.stopTicker();
+          void this.cleanup();
+        }
+      });
+      recorder.on('error', (err: BusinessError) => {
+        events.onStatus('failed', `runtime: ${err.code} ${err.message}`);
+        if (this.stopping) {
+          return;
+        }
         this.stopTicker();
         void this.cleanup();
-      }
-    });
-    recorder.on('error', (err: BusinessError) => {
-      events.onStatus('failed', `runtime: ${err.code} ${err.message}`);
-      if (this.stopping) {
-        return;
-      }
-      this.stopTicker();
-      void this.cleanup();
-    });
-    recorder.on('audioCapturerChange', () => {
-      console.info('AVRecorder audio capturer changed');
-    });
+      });
+      recorder.on('audioCapturerChange', () => {
+        console.info('AVRecorder audio capturer changed');
+      });
+    } catch (err) {
+      const e = err as BusinessError;
+      console.warn(`RecorderService.attachListeners failed: ${e.code} ${e.message}`);
+    }
   }
 
   private buildConfig(profile: RecorderProfileSpec): media.AVRecorderConfig {
@@ -240,13 +242,11 @@ export class RecorderService {
     this.stopTicker();
     this.detachDeviceChangeListener();
     if (recorder !== null) {
-      if (!this.stoppedCleanly) {
-        try {
-          await recorder.stop();
-        } catch (err) {
-          const e = err as BusinessError;
-          console.info(`RecorderService.stopOnCleanup skipped: ${e.code} ${e.message}`);
-        }
+      try {
+        await recorder.stop();
+      } catch (err) {
+        const e = err as BusinessError;
+        console.info(`RecorderService.stopOnCleanup skipped: ${e.code} ${e.message}`);
       }
       try {
         await recorder.release();
@@ -255,7 +255,6 @@ export class RecorderService {
         console.warn(`RecorderService.release failed: ${e.code} ${e.message}`);
       }
     }
-    this.stoppedCleanly = false;
     if (this.fd !== -1) {
       try {
         fileIo.closeSync(this.fd);
@@ -269,8 +268,20 @@ export class RecorderService {
 
   private async ensureClipsDir(context: common.UIAbilityContext): Promise<void> {
     const dir = `${context.filesDir}/${CLIPS_DIR}`;
-    if (!fileIo.accessSync(dir)) {
-      fileIo.mkdirSync(dir);
+    let exists = false;
+    try {
+      exists = fileIo.accessSync(dir);
+    } catch (err) {
+      const e = err as BusinessError;
+      console.warn(`RecorderService.access failed: ${e.code} ${e.message}`);
+    }
+    if (!exists) {
+      try {
+        fileIo.mkdirSync(dir);
+      } catch (err) {
+        const e = err as BusinessError;
+        console.warn(`RecorderService.mkdir failed: ${e.code} ${e.message}`);
+      }
     }
   }
 

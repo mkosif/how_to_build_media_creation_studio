@@ -14,7 +14,14 @@ export class ClipRepository {
   static list(context: common.UIAbilityContext): ClipEntry[] {
     const out: ClipEntry[] = [ClipRepository.buildSampleEntry()];
     const dir = `${context.filesDir}/${CLIPS_DIR}`;
-    if (!fileIo.accessSync(dir)) {
+    let dirExists = false;
+    try {
+      dirExists = fileIo.accessSync(dir);
+    } catch (err) {
+      const e = err as BusinessError;
+      console.warn(`ClipRepository.access failed: ${e.code} ${e.message}`);
+    }
+    if (!dirExists) {
       return out;
     }
     let names: string[] = [];
