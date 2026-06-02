@@ -11,6 +11,10 @@
     {
       "name": "EntryAbility_label",
       "value": "Media Creation Studio"
+    },
+    {
+      "name": "permission_microphone_reason",
+      "value": "Record voice notes with AVRecorder"
     }
   ]
 }

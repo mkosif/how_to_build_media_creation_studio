@@ -1,7 +1,15 @@
 # How To Build Media Creation Studio
 
-**How To Build Media Creation Studio** is a HarmonyOS wearable codelab for a compact media recording and generation workflow.
-The project starts from a clean scaffold for learning MediaKit recording, thumbnail extraction, and streaming source loading.
+**How To Build Media Creation Studio** is a HarmonyOS wearable codelab that demonstrates the
+MediaKit capture, preview, and custom-source playback pipeline on the wrist.
+
+It covers three MediaKit modules in one workflow:
+
+- `media.AVRecorder` records voice notes as AAC inside an MP4 container.
+- `media.AVImageGenerator` extracts preview frames from a bundled MP4 at 10/30/50/70 % of its
+  duration.
+- `media.MediaSourceLoadingRequest` drives `AVPlayer` with a custom progressive source so
+  download and playback progress can be compared side by side.
 
 # Preview
 
@@ -14,9 +22,12 @@ The project starts from a clean scaffold for learning MediaKit recording, thumbn
 
 # Use Cases
 
-- **Voice notes:** Capture short audio notes with wearable-friendly controls and storage-aware defaults.
-- **Video clips:** Record quick clips from the wrist and prepare frame previews for review.
-- **Cloud backup:** Prepare streaming upload flows for custom media sources and progressive loading.
+- **Voice notes:** Record a clip on the wrist with a selectable AAC profile and save it to
+  the app sandbox.
+- **Frame previews:** Extract four wearable-sized thumbnails from a bundled MP4 with
+  AVImageGenerator.
+- **Progressive playback:** Stream the same MP4 through a custom MediaSourceLoadingRequest
+  loader and watch download and playback indicators advance together.
 
 # Technology
 
@@ -27,19 +38,48 @@ The project starts from a clean scaffold for learning MediaKit recording, thumbn
 - **Tools**: DevEco Studio NEXT
 - **Libraries**:
   - `@kit.MediaKit`
+  - `@kit.AudioKit`
+  - `@kit.ImageKit`
   - `@kit.ArkUI`
   - `@kit.PerformanceAnalysisKit`
+
+## Required Permissions
+
+- `ohos.permission.MICROPHONE`
+  > Needed by AVRecorder to capture voice notes.
 
 # Directory Structure
 
 ```text
 entry/src/main/ets/
-+-- entryability/
-|   +-- EntryAbility.ets
-+-- entrybackupability/
-|   +-- EntryBackupAbility.ets
-+-- pages/
-    +-- Index.ets
+├── components/
+│   ├── PrimaryActionButton.ets
+│   └── ThumbnailStrip.ets
+├── constants/
+│   └── MediaConfig.ets
+├── entryability/
+│   └── EntryAbility.ets
+├── entrybackupability/
+│   └── EntryBackupAbility.ets
+├── model/
+│   └── ClipEntry.ets
+├── pages/
+│   ├── Index.ets
+│   ├── RecordPage.ets
+│   ├── GalleryPage.ets
+│   ├── ThumbnailsPage.ets
+│   └── StreamPage.ets
+├── services/
+│   ├── ClipRepository.ets
+│   ├── PermissionService.ets
+│   ├── RecorderService.ets
+│   ├── StreamSourceService.ets
+│   └── ThumbnailService.ets
+└── utils/
+    └── SecureRandom.ets
+
+entry/src/main/resources/rawfile/
+└── sample.mp4
 ```
 
 # Constraints and Restrictions
@@ -48,6 +88,10 @@ entry/src/main/ets/
 
 - Huawei Watch 5
 - DevEco Studio Simulator
+
+The thumbnail extraction and progressive stream demos use the bundled
+`resources/rawfile/sample.mp4`. Voice recording requires the microphone permission to be
+granted on first use.
 
 # License
 
