@@ -28,6 +28,8 @@ export interface RecorderEvents {
   onTick: (elapsedMs: number) => void;
 }
 
+const MIN_EXPECTED_BYTES: number = 4096;
+
 export class RecorderService {
   private recorder: media.AVRecorder | null = null;
   private fd: number = -1;
@@ -37,6 +39,7 @@ export class RecorderService {
   private deviceChangeBound: boolean = false;
   private audioManager: audio.AudioManager | null = null;
   private stopping: boolean = false;
+  private stoppedCleanly: boolean = false;
 
   async start(
     context: common.UIAbilityContext,
@@ -48,6 +51,7 @@ export class RecorderService {
       return false;
     }
     this.stopping = false;
+    this.stoppedCleanly = false;
     events.onStatus('preparing');
     try {
       await this.ensureClipsDir(context);
@@ -62,7 +66,7 @@ export class RecorderService {
       const recorder = await media.createAVRecorder();
       this.recorder = recorder;
       this.attachListeners(events);
-      this.attachDeviceChangeListener();
+      this.attachDeviceChangeListener(events);
 
       await recorder.prepare(this.buildConfig(profile));
       await recorder.start();
@@ -93,6 +97,7 @@ export class RecorderService {
     let entry: ClipEntry | null = null;
     try {
       await recorder.stop();
+      this.stoppedCleanly = true;
       const durationMs = Date.now() - this.startedAt;
       const path = this.filePath;
       const id = this.extractIdFromPath(path);
@@ -113,7 +118,12 @@ export class RecorderService {
         sizeBytes
       };
       console.info(`RecorderService.saved ${durationMs}ms ${sizeBytes} bytes ${path}`);
-      events.onStatus('saved', `${Math.round(durationMs / 100) / 10}s · ${this.formatSize(sizeBytes)}`);
+      if (durationMs >= 1000 && sizeBytes < MIN_EXPECTED_BYTES) {
+        console.warn(`RecorderService.emptyAudioSuspected duration=${durationMs} size=${sizeBytes}`);
+        events.onStatus('saved', `${Math.round(durationMs / 100) / 10}s · empty audio`);
+      } else {
+        events.onStatus('saved', `${Math.round(durationMs / 100) / 10}s · ${this.formatSize(sizeBytes)}`);
+      }
     } catch (err) {
       const e = err as BusinessError;
       events.onStatus('failed', `stop: ${e.code} ${e.message}`);
@@ -161,8 +171,14 @@ export class RecorderService {
         this.stopTicker();
         void this.cleanup();
       });
-      recorder.on('audioCapturerChange', () => {
-        console.info('AVRecorder audio capturer changed');
+      recorder.on('audioCapturerChange', (info: audio.AudioCapturerChangeInfo) => {
+        console.info(`AVRecorder audio capturer changed: ${JSON.stringify(info)}`);
+        const stoppedBySystem = info.capturerState === audio.AudioState.STATE_STOPPED ||
+          info.capturerState === audio.AudioState.STATE_PAUSED;
+        if (stoppedBySystem && !this.stopping && this.recorder !== null) {
+          events.onStatus('interrupted', 'Audio capturer interrupted');
+          void this.stop(events);
+        }
       });
     } catch (err) {
       const e = err as BusinessError;
@@ -189,13 +205,19 @@ export class RecorderService {
     return `${kb} KB`;
   }
 
-  private attachDeviceChangeListener(): void {
+  private attachDeviceChangeListener(events: RecorderEvents): void {
     try {
       this.audioManager = audio.getAudioManager();
       const routing = this.audioManager.getRoutingManager();
-      routing.on('deviceChange', audio.DeviceFlag.INPUT_DEVICES_FLAG, () => {
-        console.info('Recorder input device changed');
-      });
+      routing.on('deviceChange', audio.DeviceFlag.INPUT_DEVICES_FLAG,
+        (action: audio.DeviceChangeAction) => {
+          console.info(`Recorder input device changed: ${action.type}`);
+          const disconnected = action.type === audio.DeviceChangeType.DISCONNECT;
+          if (disconnected && !this.stopping && this.recorder !== null) {
+            events.onStatus('interrupted', 'Input device disconnected');
+            void this.stop(events);
+          }
+        });
       this.deviceChangeBound = true;
     } catch (err) {
       const e = err as BusinessError;
@@ -243,7 +265,9 @@ export class RecorderService {
     this.detachDeviceChangeListener();
     if (recorder !== null) {
       try {
-        await recorder.stop();
+        if (!this.stoppedCleanly) {
+          await recorder.stop();
+        }
       } catch (err) {
         const e = err as BusinessError;
         console.info(`RecorderService.stopOnCleanup skipped: ${e.code} ${e.message}`);
@@ -264,6 +288,7 @@ export class RecorderService {
       }
       this.fd = -1;
     }
+    this.stoppedCleanly = false;
   }
 
   private async ensureClipsDir(context: common.UIAbilityContext): Promise<void> {

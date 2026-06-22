@@ -10,5 +10,4 @@ export class ClipSelectionService {
   static get(): ClipEntry | null {
     return ClipSelectionService.selected;
   }
-
 }

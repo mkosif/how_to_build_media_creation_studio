@@ -9,8 +9,8 @@ export interface RecorderProfileSpec {
 export const PROFILE_NORMAL: RecorderProfileSpec = {
   key: 'normal',
   label: 'Normal',
-  audioBitrate: 64000,
-  audioSampleRate: 48000,
+  audioBitrate: 96000,
+  audioSampleRate: 44100,
   audioChannels: 1
 };
 
@@ -18,7 +18,7 @@ export const PROFILE_HIGH: RecorderProfileSpec = {
   key: 'high',
   label: 'High',
   audioBitrate: 128000,
-  audioSampleRate: 48000,
+  audioSampleRate: 44100,
   audioChannels: 1
 };
 
@@ -35,9 +35,6 @@ export const SAMPLE_MIME_TYPE: string = 'video/mp4';
 export const THUMB_PCTS: number[] = [0.08, 0.36, 0.64, 0.9];
 export const THUMB_WIDTH_PX: number = 96;
 export const THUMB_HEIGHT_PX: number = 96;
-
-export const CHUNK_SIZE: number = 4 * 1024;
-export const CHUNK_INTERVAL_MS: number = 120;
 
 export const RECORD_TICK_MS: number = 200;
 export const MAX_RECORD_MS: number = 120 * 1000;

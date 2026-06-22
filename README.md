@@ -30,8 +30,9 @@ It covers three MediaKit modules in one workflow:
   the app sandbox, and play it back from Gallery.
 - **Frame previews:** Extract four wearable-sized thumbnails from a bundled MP4 with
   AVImageGenerator.
-- **Progressive playback:** Stream the same MP4 through a custom MediaSourceLoadingRequest
-  loader and watch download and playback indicators advance together.
+- **Progressive playback:** Serve the same MP4 through a custom MediaSourceLoadingRequest
+  loader — the download indicator fills as the loader delivers the asset, then the playback
+  indicator advances over the clip duration.
 
 # Technology
 

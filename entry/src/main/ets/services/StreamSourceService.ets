@@ -4,7 +4,10 @@ import { common } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { SAMPLE_MIME_TYPE, SAMPLE_RAWFILE } from '../constants/MediaConfig';
 
-const STREAM_KEY: string = 'http://memory.local/sample.mp4';
+const STREAM_SCHEME: string = 'http';
+const STREAM_HOST: string = 'memory.local';
+const STREAM_PATH: string = 'sample.mp4';
+const STREAM_KEY: string = `${STREAM_SCHEME}://${STREAM_HOST}/${STREAM_PATH}`;
 
 export interface StreamEvents {
   onStatus: (status: string, message?: string) => void;
@@ -202,7 +205,6 @@ export class StreamSourceService {
   onLoaderOpen(request: media.MediaSourceLoadingRequest): number {
     const uuid = this.nextUuid++;
     this.requests.set(uuid, request);
-    console.info(`Loader open uuid=${uuid} totalLength=${this.totalLength}`);
     this.respondHeader(uuid, request);
     return uuid;
   }
@@ -214,7 +216,6 @@ export class StreamSourceService {
       return;
     }
     const total = this.totalLength;
-    console.info(`Loader read uuid=${uuid} offset=${offset} length=${length} total=${total}`);
     if (offset >= total) {
       this.finishRequest(uuid, request);
       return;
@@ -223,7 +224,6 @@ export class StreamSourceService {
     try {
       const data = StreamSourceService.sliceToArrayBuffer(buffer, offset, end);
       const written = request.respondData(uuid, offset, data);
-      console.info(`Loader respondData uuid=${uuid} offset=${offset} sent=${end - offset} written=${written}`);
       if (written < 0) {
         return;
       }
